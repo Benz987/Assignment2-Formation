@@ -107,7 +107,7 @@ def main(cfg: DictConfig) -> None:
         actor=actor_network,
         critic=value_network,
         clip_epsilon=cfg.algo.clip_epsilon,
-        entropy_coef=cfg.algo.entropy_coef,
+        entropy_coeff=cfg.algo.entropy_coef,  # <-- Added an 'f' here
         value_loss_coef=cfg.algo.value_loss_coef,
         # normalize_advantage=True, # Consider adding this if advantages are
         # unstable

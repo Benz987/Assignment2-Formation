@@ -146,7 +146,7 @@ def main(cfg: DictConfig) -> None:
     actor, critic = create_ppo_actor_critic(cfg, env)
 
     # Select the model from wandb
-    model_path = "./wandb/latest-run/files/models/actor_network.pt"
+    model_path = model_path = "wandb/run-20260512_220450-6ye9tsmo/files/models/actor_network.pt"
     if os.path.exists(model_path):
         print(f"Loading model from: {model_path}")
         state_dict = torch.load(model_path, map_location=device)

@@ -12,6 +12,25 @@ class Shape:
 
     def get_target_points(self, num_points: int) -> torch.Tensor:
         raise NotImplementedError("Must be implemented in subclasses")
+    
+    def get_surface_normals(self, points: torch.Tensor) -> torch.Tensor:
+        """
+        Compute surface normals at given points using finite differences on the SDF.
+        """
+        eps = 1e-4
+        
+        # Compute gradients using central differences
+        grad_x = (self.signed_distance(points + torch.tensor([eps, 0.0], device=self.device)) - 
+                  self.signed_distance(points - torch.tensor([eps, 0.0], device=self.device))) / (2 * eps)
+        
+        grad_y = (self.signed_distance(points + torch.tensor([0.0, eps], device=self.device)) - 
+                  self.signed_distance(points - torch.tensor([0.0, eps], device=self.device))) / (2 * eps)
+
+        normals = torch.stack([grad_x, grad_y], dim=-1)
+        
+        # Add 1e-8 to the denominator to prevent division by zero
+        normals = normals / (torch.norm(normals, dim=-1, keepdim=True) + 1e-8)  
+        return normals
 
 
 class Circle(Shape):
@@ -144,6 +163,13 @@ class MultiShape(Shape):
             all_targets.append(pts)
 
         return torch.cat(all_targets, dim=0)
+    
+class Star(Polygon):
+    def __init__(self, center, r1, r2, n_points, device):
+        # Call the helper to get vertices
+        vertices = make_star_vertices(center, r1, r2, n_points)
+        # Initialize as a Polygon
+        super().__init__(vertices, device)
 
 
 def make_star_vertices(center, r1, r2, n_points):

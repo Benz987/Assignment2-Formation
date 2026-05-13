@@ -2,10 +2,10 @@ import torch
 from tensordict import TensorDict, TensorDictBase
 from torchrl.envs import EnvBase
 from torchrl.data.tensor_specs import (
-    UnboundedContinuousTensorSpec as Unbounded,
-    CompositeSpec as Composite,
-    BoundedTensorSpec as Bounded,
-    DiscreteTensorSpec,
+    Unbounded,
+    Composite,
+    Bounded,
+    Categorical,
 )
 from scipy.optimize import linear_sum_assignment
 import numpy as np
@@ -171,7 +171,12 @@ class FormationEnv(EnvBase):
             self.assigned_target_positions = self.shape_boundary_points[indices]
 
     def _make_specs(self) -> None:
-        obs_dim_per_agent = 5  # sdf(1) + target_vec(2) + closest_agent_vec(2)
+        # Check config to see if we should include geometry features (default to True)
+        self.use_geometry = self.cfg.env.get("use_geometry_features", True)
+        
+        # 5 base features, +4 if geometry is enabled
+        obs_dim_per_agent = 9 if self.use_geometry else 5  
+        
         self.observation_spec = Composite(
             {
                 "observation": Unbounded(
@@ -188,7 +193,7 @@ class FormationEnv(EnvBase):
             dtype=torch.float32,
         )
         self.reward_spec_unbatched = Unbounded(shape=(1,), device=self.device)
-        self.done_spec_unbatched = DiscreteTensorSpec(
+        self.done_spec_unbatched = Categorical(
             n=2, shape=torch.Size([1]), dtype=torch.bool, device=self.device
         )
 
@@ -206,9 +211,13 @@ class FormationEnv(EnvBase):
 
         target_vec = self.assigned_target_positions - self.agent_positions
 
-        observations = torch.cat(
-            [sdf, target_vec, vec_to_closest], dim=1
-        )  # [N, 1+2+2=5]
+        obs_list = [sdf, target_vec, vec_to_closest]
+        if getattr(self, "use_geometry", True):
+            normals = self.target_shape.get_surface_normals(self.agent_positions)
+            tangents = torch.stack([-normals[:, 1], normals[:, 0]], dim=-1)
+            obs_list.extend([normals, tangents])
+
+        observations = torch.cat(obs_list, dim=1)
 
         # Safety check
         observations = torch.nan_to_num(
@@ -258,6 +267,18 @@ class FormationEnv(EnvBase):
         )
         assignment_accuracy_reward = torch.exp(-2.0 * dist_to_assigned**2)
         rewards += assignment_accuracy_reward
+
+        # velocity penalty
+        # 1. Get the normal vectors at the current positions
+        normals = self.target_shape.get_surface_normals(self.agent_positions)
+        
+        # 2. Compute radial velocity via dot product: sum(velocity * normal)
+        radial_velocity = torch.sum(self.agent_velocities * normals, dim=-1, keepdim=True)
+        
+        # 3. Apply a small penalty (e.g., coefficient of 0.5) to the squared radial velocity
+        radial_penalty = 0.5 * (radial_velocity ** 2)
+        rewards -= radial_penalty
+        
 
         # Boundary penalty (from your MPE code, applied universally)
         # This assumes arena is roughly [-1, 1] if boundary is 0.9
@@ -453,3 +474,4 @@ class FormationEnv(EnvBase):
             self.render_initialized = False
             self.screen = None
             self.clock = None  # Also clear clock
+            

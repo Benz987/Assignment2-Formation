@@ -113,6 +113,30 @@ class TestEnvironment(unittest.TestCase):
         self.assertEqual(unique_hungarian, 2)
         self.assertEqual(unique_greedy, 1)
 
+    def test_surface_normals_circle(self):
+        """Checks if the calculated surface normals for a circle point outward correctly."""
+        env = FormationEnv(cfg=self.cfg, device=self.device)
+        radius = float(self.cfg.env.circle.radius) # By default in your tests, this is 2.0
+        
+        # We will test two points on the boundary of a circle centered at [0,0]
+        # Point 1: Right edge (radius, 0)
+        # Point 2: Top edge (0, radius)
+        test_points = torch.tensor([
+            [radius, 0.0], 
+            [0.0, radius]
+        ], dtype=torch.float32, device=self.device)
+        
+        # Call your newly created function
+        normals = env.target_shape.get_surface_normals(test_points)
+        
+        # Verify Point 1 Normal -> Should be [1.0, 0.0]
+        self.assertAlmostEqual(normals[0][0].item(), 1.0, places=3)
+        self.assertAlmostEqual(normals[0][1].item(), 0.0, places=3)
+        
+        # Verify Point 2 Normal -> Should be [0.0, 1.0]
+        self.assertAlmostEqual(normals[1][0].item(), 0.0, places=3)
+        self.assertAlmostEqual(normals[1][1].item(), 1.0, places=3)
+
 
 if __name__ == "__main__":
     unittest.main()
